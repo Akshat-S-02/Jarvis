@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JARVIS Wake Word System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%);
+            color: #00ff41;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .jarvis-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #00ff41;
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.3), inset 0 0 30px rgba(0, 255, 65, 0.05);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+            background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.15) 1px, transparent 1px, transparent 2px);
+            z-index: 10;
+        }
+
+        .corner-bracket {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #00ff41;
+            z-index: 5;
+        }
+
+        .corner-tl { top: 10px; left: 10px; border-right: none; border-bottom: none; }
+        .corner-tr { top: 10px; right: 10px; border-left: none; border-bottom: none; }
+        .corner-bl { bottom: 10px; left: 10px; border-right: none; border-top: none; }
+        .corner-br { bottom: 10px; right: 10px; border-left: none; border-top: none; }
+
+        .header {
+            padding: 20px;
+            border-bottom: 1px solid #00ff41;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 255, 65, 0.05);
+            position: relative;
+            z-index: 1;
+        }
+
+        .header-title {
+            font-size: 18px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .status-badge {
+            font-size: 12px;
+            padding: 6px 12px;
+            border: 1px solid #00ff41;
+            border-radius: 3px;
+            background: rgba(0, 255, 65, 0.1);
+        }
+
+        .status-badge.active {
+            background: rgba(255, 0, 0, 0.2);
+            border-color: #ff0000;
+            color: #ff0000;
+        }
+
+        .clock {
+            font-size: 14px;
+            letter-spacing: 1px;
+        }
+
+        .chat-area {
+            height: 400px;
+            overflow-y: auto;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            position: relative;
+            z-index: 1;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-left: 3px solid #00ff41;
+            padding-left: 15px;
+            animation: fadeIn 0.3s ease-in;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            color: #00ff41;
+            border-left-color: #00ff41;
+        }
+
+        .message.assistant {
+            color: #00ddff;
+            border-left-color: #00ddff;
+        }
+
+        .message.system {
+            color: #ffaa00;
+            border-left-color: #ffaa00;
+        }
+
+        .message-label {
+            font-weight: bold;
+            font-size: 11px;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            opacity: 0.8;
+        }
+
+        .input-section {
+            padding: 20px;
+            border-top: 1px solid #00ff41;
+            background: rgba(0, 255, 65, 0.03);
+            position: relative;
+            z-index: 1;
+        }
+
+        button {
+            background: rgba(0, 255, 65, 0.2);
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            padding: 12px 20px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            font-size: 14px;
+            text-transform: uppercase;
+            font-weight: bold;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+        button:hover {
+            background: rgba(0, 255, 65, 0.4);
+            box-shadow: 0 0 15px rgba(0, 255, 65, 0.6);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        .instructions {
+            background: rgba(0, 255, 65, 0.08);
+            border: 1px solid #00ff41;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 3px;
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        .instructions strong {
+            color: #ffaa00;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: #00ff41;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="jarvis-container">
+    <div class="corner-bracket corner-tl"></div>
+    <div class="corner-bracket corner-tr"></div>
+    <div class="corner-bracket corner-bl"></div>
+    <div class="corner-bracket corner-br"></div>
+
+    <div class="header">
+        <div class="header-title"><span class="status-indicator"></span>JARVIS v2.1</div>
+        <div class="status-badge" id="statusBadge">Standby</div>
+        <div class="clock" id="clock">00:00:00</div>
+    </div>
+
+    <div class="chat-area" id="chatArea"></div>
+
+    <div class="input-section">
+        <div class="instructions">
+            <strong>Instructions:</strong><br>
+            1. Click "Start Listening"<br>
+            2. Say "Hi Jarvis" to activate<br>
+            3. Speak your command<br>
+            4. Say "Stop Jarvis" to process
+        </div>
+        <button id="toggleBtn">Start Listening</button>
+    </div>
+
+    <div class="scanlines"></div>
+</div>
+
+<script>
+    const chatArea = document.getElementById('chatArea');
+    const statusBadge = document.getElementById('statusBadge');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const clock = document.getElementById('clock');
+
+    let recognition = null;
+    let isListening = false;
+    let wakeWordDetected = false;
+    let commandBuffer = '';
+    let conversationHistory = [];
+
+    const SpeechRecognition = window.webkitSpeechRecognition || window.SpeechRecognition;
+
+    if (!SpeechRecognition) {
+        addSystemMessage('Speech recognition not supported. Use Chrome browser.');
+        toggleBtn.disabled = true;
+        toggleBtn.textContent = 'Not Supported';
+    } else {
+        recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onstart = () => {
+            isListening = true;
+            toggleBtn.textContent = 'Stop Listening';
+            statusBadge.textContent = 'Listening';
+            statusBadge.classList.add('active');
+            addSystemMessage('Microphone active. Say "Hi Jarvis" to activate.');
+        };
+
+        recognition.onresult = (event) => {
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const text = event.results[i][0].transcript.toLowerCase();
+                const isFinal = event.results[i].isFinal;
+
+                if (isFinal) {
+                    processTranscript(text);
+                }
+            }
+        };
+
+        recognition.onerror = (event) => {
+            addSystemMessage(`Error: ${event.error}`);
+        };
+
+        recognition.onend = () => {
+            isListening = false;
+            toggleBtn.textContent = 'Start Listening';
+            statusBadge.textContent = 'Standby';
+            statusBadge.classList.remove('active');
+        };
+
+        function processTranscript(text) {
+            if (!wakeWordDetected) {
+                if (text.includes('hi jarvis') || text.includes('hey jarvis')) {
+                    wakeWordDetected = true;
+                    commandBuffer = '';
+                    statusBadge.textContent = 'Recording';
+                    addSystemMessage('Wake word detected. Recording command...');
+                }
+            } else {
+                if (text.includes('stop jarvis')) {
+                    wakeWordDetected = false;
+                    statusBadge.textContent = 'Processing';
+                    processCommand(commandBuffer.trim());
+                    commandBuffer = '';
+                } else {
+                    commandBuffer += ' ' + text;
+                    updateRecordingDisplay(commandBuffer.trim());
+                }
+            }
+        }
+
+        function updateRecordingDisplay(text) {
+            const lastMsg = chatArea.lastElementChild;
+            if (lastMsg && lastMsg.classList.contains('recording')) {
+                lastMsg.innerHTML = `<div class="message-label">Recording</div>${text}`;
+            } else {
+                const div = document.createElement('div');
+                div.className = 'message system recording';
+                div.innerHTML = `<div class="message-label">Recording</div>${text}`;
+                chatArea.appendChild(div);
+                chatArea.scrollTop = chatArea.scrollHeight;
+            }
+        }
+
+        async function processCommand(command) {
+            if (!command) {
+                addSystemMessage('No command received. Ready for next command.');
+                wakeWordDetected = false;
+                statusBadge.textContent = 'Listening';
+                return;
+            }
+
+            addUserMessage(command);
+            conversationHistory.push({ role: 'user', content: command });
+            addSystemMessage('Processing your request...');
+            statusBadge.textContent = 'Processing';
+
+            try {
+                const response = await fetch('https://api.anthropic.com/v1/messages', {
+                    method: 'POST',
+                    headers: {
+                        'x-api-key': 'YOUR_API_KEY_HERE',
+                        'Content-Type': 'application/json',
+                        'anthropic-version': '2023-06-01'
+                    },
+                    body: JSON.stringify({
+                        model: 'claude-opus-4-1-20250805',
+                        max_tokens: 512,
+                        system: 'You are JARVIS, an advanced AI assistant. Be formal, witty, and address the user as "sir" or "madam". Keep responses concise (2-3 sentences max).',
+                        messages: conversationHistory
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    addSystemMessage(`Error: ${data.error.message}`);
+                } else {
+                    const responseText = data.content[0]?.text || 'I did not understand that, sir.';
+                    addJarvisMessage(responseText);
+                    conversationHistory.push({ role: 'assistant', content: responseText });
+                    speak(responseText);
+                }
+
+                wakeWordDetected = false;
+                statusBadge.textContent = 'Listening';
+
+            } catch (error) {
+                addSystemMessage(`Connection error: ${error.message}`);
+                statusBadge.textContent = 'Listening';
+            }
+        }
+
+        toggleBtn.addEventListener('click', () => {
+            if (isListening) {
+                recognition.stop();
+            } else {
+                commandBuffer = '';
+                wakeWordDetected = false;
+                addSystemMessage('Listening started. Say "Hi Jarvis".');
+                recognition.start();
+            }
+        });
+    }
+
+    function addSystemMessage(text) {
+        const div = document.createElement('div');
+        div.className = 'message system';
+        div.innerHTML = `<div class="message-label">System</div>${text}`;
+        chatArea.appendChild(div);
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function addUserMessage(text) {
+        const div = document.createElement('div');
+        div.className = 'message user';
+        div.innerHTML = `<div class="message-label">You</div>${text}`;
+        chatArea.appendChild(div);
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function addJarvisMessage(text) {
+        const div = document.createElement('div');
+        div.className = 'message assistant';
+        div.innerHTML = `<div class="message-label">JARVIS</div>${text}`;
+        chatArea.appendChild(div);
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function speak(text) {
+        if ('speechSynthesis' in window) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 1;
+            utterance.pitch = 1;
+            utterance.volume = 1;
+            const voices = speechSynthesis.getVoices();
+            const englishVoice = voices.find(v => v.lang.startsWith('en'));
+            if (englishVoice) utterance.voice = englishVoice;
+            speechSynthesis.speak(utterance);
+        }
+    }
+
+    setInterval(() => {
+        const now = new Date();
+        clock.textContent = now.toLocaleTimeString('en-US', { hour12: false });
+    }, 1000);
+</script>
+
+</body>
+</html>
